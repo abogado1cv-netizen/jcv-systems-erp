@@ -166,7 +166,7 @@ JAZZMIN_SETTINGS = {
     "welcome_sign": os.getenv('WELCOME_SIGN', f'Bienvenido al Centro de Control {SITE_BRAND}'),
     "copyright": os.getenv('COPYRIGHT_TEXT', 'JCV Systems'),
     
-    "topmenu_links": TOPMENU_LINKS,
+    "topmenu_links": TOPMENU_LINKS + [{'name': '📁 Documentos', 'url': '/dashboard/documentos/'}],
 
     "custom_links": {},
 

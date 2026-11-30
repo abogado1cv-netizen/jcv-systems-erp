@@ -40,6 +40,7 @@ urlpatterns = [
     path('dashboard/historial-precios/', views.dashboard_historial, name='dashboard_historial'),
     path('ubicacion/registrar/', registrar_ubicacion_view, name='registrar_ubicacion'),
     path('ubicacion/monitor/', monitor_ubicaciones_view, name='monitor_ubicaciones'),
+    path('dashboard/documentos/', views.dashboard_documentos, name='dashboard_documentos'),
 ]
 
 # ==============================================================

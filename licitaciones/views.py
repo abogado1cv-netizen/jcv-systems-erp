@@ -989,3 +989,125 @@ def monitor_ubicaciones_view(request):
 
     registros = RegistroUbicacion.objects.select_related('usuario').order_by('-fecha_hora')[:100]
     return render(request, 'monitor_ubicaciones.html', {'registros': registros})
+
+import boto3
+from django.conf import settings
+
+@staff_member_required
+def dashboard_documentos(request):
+    ruta = request.GET.get('ruta', '').strip('/')
+    # Seguridad básica para no salir de la carpeta de la empresa
+    if '..' in ruta:
+        ruta = ''
+
+    empresa_slug = getattr(settings, 'EMPRESA_SLUG', 'gpharma')
+    bucket = getattr(settings, 'AWS_STORAGE_BUCKET_NAME', '')
+    base_prefix = f"media/{empresa_slug}/"
+    prefijo_actual = f"{base_prefix}{ruta}/" if ruta else base_prefix
+
+    carpetas = []
+    archivos = []
+    error_s3 = None
+
+    # Carpetas raíz fijas por departamento
+    departamentos_base = [
+        ('Comercial', '📊 Comercial'),
+        ('Operaciones', '🚚 Operaciones'),
+        ('Atencion_al_Cliente', '🎧 Atención al Cliente'),
+        ('Compras', '🛒 Compras'),
+    ]
+
+    if not bucket:
+        error_s3 = "Amazon S3 no está configurado en el archivo .env."
+    else:
+        try:
+            s3 = boto3.client(
+                's3',
+                aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
+                aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
+                region_name=getattr(settings, 'AWS_S3_REGION_NAME', 'us-east-2'),
+            )
+            resp = s3.list_objects_v2(
+                Bucket=bucket,
+                Prefix=prefijo_actual,
+                Delimiter='/'
+            )
+
+            carpetas_s3 = set()
+            for cp in resp.get('CommonPrefixes', []):
+                sub_ruta = cp['Prefix'][len(base_prefix):].strip('/')
+                nombre = sub_ruta.split('/')[-1]
+                carpetas_s3.add(nombre)
+                carpetas.append({
+                    'nombre': nombre.replace('_', ' '),
+                    'ruta': sub_ruta,
+                })
+
+            # Si estamos en la raíz, aseguramos que siempre se vean los 4 departamentos
+            if not ruta:
+                carpetas = []
+                for clave_dep, etiqueta in departamentos_base:
+                    carpetas.append({
+                        'nombre': etiqueta,
+                        'ruta': clave_dep,
+                    })
+                for extra in sorted(carpetas_s3):
+                    if extra not in [d[0] for d in departamentos_base]:
+                        carpetas.append({
+                            'nombre': f"📁 {extra.replace('_', ' ')}",
+                            'ruta': extra,
+                        })
+
+            for obj in resp.get('Contents', []):
+                key = obj['Key']
+                if key == prefijo_actual or key.endswith('/'):
+                    continue
+                nombre = key.split('/')[-1]
+                url_ver = s3.generate_presigned_url(
+                    'get_object',
+                    Params={
+                        'Bucket': bucket,
+                        'Key': key,
+                        'ResponseContentDisposition': 'inline',
+                    },
+                    ExpiresIn=3600,
+                )
+                url_descargar = s3.generate_presigned_url(
+                    'get_object',
+                    Params={
+                        'Bucket': bucket,
+                        'Key': key,
+                        'ResponseContentDisposition': f'attachment; filename="{nombre}"',
+                    },
+                    ExpiresIn=3600,
+                )
+                archivos.append({
+                    'nombre': nombre,
+                    'tamano_kb': round(obj['Size'] / 1024, 1),
+                    'fecha': obj['LastModified'],
+                    'url_ver': url_ver,
+                    'url_descargar': url_descargar,
+                })
+        except Exception as e:
+            error_s3 = f"Error al conectar con Amazon S3: {str(e)}"
+
+    # Migas de pan (breadcrumbs) para regresar fácil entre carpetas
+    breadcrumbs = []
+    if ruta:
+        acumulada = ''
+        for parte in ruta.split('/'):
+            acumulada = f"{acumulada}/{parte}" if acumulada else parte
+            breadcrumbs.append({
+                'nombre': parte.replace('_', ' '),
+                'ruta': acumulada,
+            })
+
+    context = {
+        'title': 'Documentos (Amazon S3)',
+        'ruta': ruta,
+        'breadcrumbs': breadcrumbs,
+        'carpetas': carpetas,
+        'archivos': archivos,
+        'error_s3': error_s3,
+    }
+    return render(request, 'dashboard_documentos.html', context)

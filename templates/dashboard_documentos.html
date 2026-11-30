@@ -1,0 +1,86 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<style>
+    .doc-container { padding: 20px; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    .doc-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+    .breadcrumb-bar { background: #fff; padding: 10px 15px; border-radius: 8px; border: 1px solid #e5e7eb; margin-bottom: 18px; font-size: 13px; }
+    .breadcrumb-bar a { color: #3498db; text-decoration: none; font-weight: 600; }
+    .folder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .folder-card {
+        background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px;
+        text-decoration: none; color: #2c3e50; font-weight: 700; font-size: 14px;
+        display: flex; align-items: center; gap: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.03);
+        transition: all 0.15s ease;
+    }
+    .folder-card:hover { border-color: #3498db; background: #f4f9fd; transform: translateY(-2px); color: #2c3e50; }
+    .file-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 15px; }
+    .file-table { width: 100%; border-collapse: collapse; }
+    .file-table th { text-align: left; padding: 8px 10px; border-bottom: 2px solid #eee; color: #888; font-size: 11px; text-transform: uppercase; }
+    .file-table td { padding: 10px; border-bottom: 1px solid #f3f4f6; font-size: 13px; color: #333; }
+    .btn-ver { background: #3498db; color: #fff !important; padding: 5px 12px; border-radius: 6px; text-decoration: none; font-size: 12px; font-weight: 600; margin-right: 6px; }
+    .btn-desc { background: #2ecc71; color: #fff !important; padding: 5px 12px; border-radius: 6px; text-decoration: none; font-size: 12px; font-weight: 600; }
+</style>
+
+<div class="doc-container">
+    <div class="doc-header">
+        <h2 style="color: #2c3e50; font-weight: 800; margin: 0; font-size: 20px;">📁 Centro de Documentos (Amazon S3)</h2>
+    </div>
+
+    {% if error_s3 %}
+    <div style="background: #fde8e8; color: #c0392b; padding: 12px 15px; border-radius: 8px; margin-bottom: 15px;">
+        {{ error_s3 }}
+    </div>
+    {% endif %}
+
+    <div class="breadcrumb-bar">
+        <a href="?">🏠 Inicio (Departamentos)</a>
+        {% for b in breadcrumbs %}
+            <span style="color: #999; margin: 0 6px;">/</span>
+            <a href="?ruta={{ b.ruta|urlencode }}">{{ b.nombre }}</a>
+        {% endfor %}
+    </div>
+
+    {% if carpetas %}
+    <div class="folder-grid">
+        {% for c in carpetas %}
+        <a href="?ruta={{ c.ruta|urlencode }}" class="folder-card">
+            <span>📂</span>
+            <span>{{ c.nombre }}</span>
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if archivos %}
+    <div class="file-card">
+        <table class="file-table">
+            <thead>
+                <tr>
+                    <th>Archivo</th>
+                    <th style="width: 120px;">Tamaño</th>
+                    <th style="width: 170px;">Última Modificación</th>
+                    <th style="width: 190px; text-align: right;">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for a in archivos %}
+                <tr>
+                    <td><b>📄 {{ a.nombre }}</b></td>
+                    <td>{{ a.tamano_kb }} KB</td>
+                    <td>{{ a.fecha|date:"d/m/Y H:i" }}</td>
+                    <td style="text-align: right;">
+                        <a href="{{ a.url_ver }}" target="_blank" class="btn-ver">👁️ Ver</a>
+                        <a href="{{ a.url_descargar }}" class="btn-desc">⬇️ Bajar</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% elif not carpetas %}
+    <div class="file-card" style="text-align: center; color: #888; padding: 30px;">
+        Esta carpeta aún no tiene archivos guardados en Amazon S3.
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
