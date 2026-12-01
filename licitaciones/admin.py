@@ -727,7 +727,7 @@ class PartidaRequerimientoInline(admin.TabularInline):
             return base + ('cantidad_minima', 'cantidad_maxima', 'licitacion')
         return base
 
-from .models import DocumentoBaseLicitacion, DocumentoBaseCotizacion
+from .models import DocumentoBaseLicitacion, DocumentoBaseCotizacion, DocumentoContrato
 
 class MultipleFileInput(forms.ClearableFileInput):
     allow_multiple_selected = True
@@ -1599,6 +1599,12 @@ class CargaMaestraContratoResource(resources.ModelResource):
                     }
                 )
 
+class DocumentoContratoInline(admin.TabularInline):
+    model = DocumentoContrato
+    extra = 0
+    fields = ('carpeta', 'archivo', 'descripcion')
+    template = 'admin/contrato_s3_inline.html'
+
 @admin.register(Contrato)
 class ContratoAdmin(ImportExportModelAdmin): 
     resource_class = CargaMaestraContratoResource 
@@ -1607,7 +1613,7 @@ class ContratoAdmin(ImportExportModelAdmin):
     list_display = ('numero_contrato',  'licitacion_origen', 'dependencia', 'empresa', 'fecha_inicio', 'fecha_fin', 'fianzas_badges', 'mostrar_monto', 'mostrar_avance', 'mostrar_abasto', 'boton_expediente', 'monto_penalizado')
     search_fields = ('numero_contrato', 'dependencia', 'fianzas__numero_fianza', 'licitacion_origen__num_procedimiento') 
     list_filter = ('empresa', 'fecha_fin', 'licitacion_origen')
-    inlines = [FianzaContratoInline, ClaveContratoInline]
+    inlines = [FianzaContratoInline, ClaveContratoInline, DocumentoContratoInline]
     autocomplete_fields = ['licitacion_origen']
     change_form_template = "admin/licitaciones/licitacion/boton_contrato.html"
 
@@ -1690,6 +1696,19 @@ class ContratoAdmin(ImportExportModelAdmin):
         if total_multas > 0: return format_html('<span style="color: #dc3545; font-weight: bold;">- ${}</span>', f"{total_multas:,.2f}")
         return mark_safe('<span style="color: #28a745; font-weight: bold;">$0.00</span>')
     monto_penalizado.short_description = "Penalizaciones"
+
+    def save_model(self, request, obj, form, change):
+     super().save_model(request, obj, form, change)
+     carpeta = request.POST.get('carpeta_contrato_masiva', '1. Contrato')
+     for archivo in request.FILES.getlist('archivos_contrato'):
+         DocumentoContrato.objects.create(
+             contrato=obj,
+             carpeta=carpeta,
+             archivo=archivo,
+             descripcion=archivo.name
+         )
+
+
 # ==========================================
 # RECURSOS LOGÍSTICOS
 # ==========================================
@@ -2205,7 +2224,7 @@ class CotizacionAdmin(admin.ModelAdmin):
 
         for archivo in request.FILES.getlist('archivos_bases'):
             DocumentoBaseLicitacion.objects.create(
-               licitacion=obj,
+               cotizacion=obj,
                archivo=archivo,
                descripcion=archivo.name
             )

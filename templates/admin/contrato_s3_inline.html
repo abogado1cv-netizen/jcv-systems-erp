@@ -1,0 +1,27 @@
+<div style="margin-bottom: 15px; padding: 14px 18px; background: #f4f9fd; border: 2px dashed #3498db; border-radius: 8px;">
+    <label style="font-weight: bold; color: #2c3e50; display: block; margin-bottom: 8px; font-size: 13px;">
+        ☁️ Carga Masiva de Documentos del Contrato (Amazon S3)
+    </label>
+    <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 6px;">
+        <div>
+            <label style="font-size: 12px; color: #555; margin-right: 6px;"><b>1. Elige la carpeta:</b></label>
+            <select name="carpeta_contrato_masiva" style="padding: 5px 10px; border-radius: 6px; border: 1px solid #ccc; font-size: 13px;">
+                <option value="1. Contrato">1. Contrato</option>
+                <option value="2. Convenios">2. Convenios</option>
+                <option value="3. Fianzas">3. Fianzas</option>
+                <option value="4. Inclusiones">4. Inclusiones</option>
+                <option value="5. Orden Suministro">5. Orden Suministro</option>
+                <option value="6. Remisiones">6. Remisiones</option>
+                <option value="7. Oficios">7. Oficios</option>
+            </select>
+        </div>
+        <div>
+            <label style="font-size: 12px; color: #555; margin-right: 6px;"><b>2. Selecciona archivos:</b></label>
+            <input type="file" name="archivos_contrato" multiple style="font-size: 13px;">
+        </div>
+    </div>
+    <small style="color: #666;">
+        Puedes seleccionar varios archivos juntos (con <b>Ctrl + A</b> o manteniendo <b>Ctrl</b>) y luego presionar <b>Guardar</b>.
+    </small>
+</div>
+{% include "admin/edit_inline/tabular.html" %}

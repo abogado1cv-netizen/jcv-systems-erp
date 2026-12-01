@@ -1365,7 +1365,7 @@ MODULOS_PRINCIPALES = [
 # Tablas internas (inlines) que heredan el permiso de su módulo padre
 SUBMODELOS_POR_MODULO = {
     'licitacion': ['partidarequerimiento', 'documentobaselicitacion'],
-    'contrato': ['claveasignada', 'fianzagarantia', 'fianza'],
+    'contrato': ['claveasignada', 'fianzagarantia', 'fianza', 'documentocontrato'],
     'cotizacion': ['partidacotizacion', 'detallecotizacion', 'documentobasecotizacion'],
     'ordencompra': ['detalleordencompra', 'partidaordencompra'],
     'ordensuministro': ['detalleordensuministro', 'partidaordensuministro'],
@@ -1507,3 +1507,80 @@ class DocumentoBaseCotizacion(models.Model):
 
     def __str__(self):
         return self.descripcion or self.archivo.name
+
+import boto3
+from django.db.models.signals import post_save
+from django.dispatch import receiver
+
+CARPETAS_CONTRATO = [
+    ('1. Contrato', '1. Contrato'),
+    ('2. Convenios', '2. Convenios'),
+    ('3. Fianzas', '3. Fianzas'),
+    ('4. Inclusiones', '4. Inclusiones'),
+    ('5. Orden Suministro', '5. Orden Suministro'),
+    ('6. Remisiones', '6. Remisiones'),
+    ('7. Oficios', '7. Oficios'),
+]
+
+def _obtener_evento_contrato(contrato):
+    if getattr(contrato, 'licitacion_origen', None) and getattr(contrato.licitacion_origen, 'num_procedimiento', None):
+        return _limpiar_carpeta(contrato.licitacion_origen.num_procedimiento)
+    return 'SIN_EVENTO'
+
+def ruta_documento_contrato(instance, filename):
+    dep = _limpiar_carpeta(instance.contrato.get_dependencia_display() if instance.contrato.dependencia else 'Sin_Dependencia')
+    evento = _obtener_evento_contrato(instance.contrato)
+    num = _limpiar_carpeta(instance.contrato.numero_contrato)
+    return f"Comercial/Contratos/{dep}/{evento}/{num}/{instance.carpeta}/{filename}"
+
+class DocumentoContrato(models.Model):
+    contrato = models.ForeignKey(
+        Contrato,
+        on_delete=models.CASCADE,
+        related_name='documentos_contrato'
+    )
+    carpeta = models.CharField(
+        max_length=50,
+        choices=CARPETAS_CONTRATO,
+        default='1. Contrato',
+        verbose_name="Carpeta destino"
+    )
+    archivo = models.FileField(
+        upload_to=ruta_documento_contrato,
+        verbose_name="Documento"
+    )
+    descripcion = models.CharField(
+        max_length=255,
+        blank=True,
+        verbose_name="Descripción"
+    )
+    fecha_subida = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Documento de Contrato"
+        verbose_name_plural = "📂 Documentos del Contrato (Amazon S3)"
+
+    def __str__(self):
+        return f"{self.carpeta} - {self.descripcion or self.archivo.name}"
+
+@receiver(post_save, sender=Contrato)
+def crear_carpetas_contrato_s3(sender, instance, **kwargs):
+    bucket = getattr(settings, 'AWS_STORAGE_BUCKET_NAME', '')
+    if not bucket:
+        return
+    try:
+        empresa_slug = getattr(settings, 'EMPRESA_SLUG', 'gpharma')
+        dep = _limpiar_carpeta(instance.get_dependencia_display() if instance.dependencia else 'Sin_Dependencia')
+        evento = _obtener_evento_contrato(instance)
+        num = _limpiar_carpeta(instance.numero_contrato)
+        s3 = boto3.client(
+            's3',
+            aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
+            aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
+            region_name=getattr(settings, 'AWS_S3_REGION_NAME', 'us-east-2'),
+        )
+        for carpeta, _ in CARPETAS_CONTRATO:
+            key = f"media/{empresa_slug}/Comercial/Contratos/{dep}/{evento}/{num}/{carpeta}/"
+            s3.put_object(Bucket=bucket, Key=key, Body=b'')
+    except Exception:
+        pass
