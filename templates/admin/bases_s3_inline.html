@@ -1,10 +1,36 @@
 <div style="margin-bottom: 15px; padding: 14px 18px; background: #f4f9fd; border: 2px dashed #3498db; border-radius: 8px;">
-    <label style="font-weight: bold; color: #2c3e50; display: block; margin-bottom: 6px; font-size: 13px;">
-        ☁️ Carga Masiva a Amazon S3 (Bases, Junta de Aclaraciones, Formatos, Anexos...)
+    <label style="font-weight: bold; color: #2c3e50; display: block; margin-bottom: 8px; font-size: 13px;">
+        ☁️ Carga Masiva a Amazon S3 (Expediente Completo de Licitación)
     </label>
-    <input type="file" name="archivos_bases" multiple style="display: block; margin-bottom: 6px; font-size: 13px;">
+    <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 6px;">
+        <div>
+            <label style="font-size: 12px; color: #555; margin-right: 6px;"><b>1. Elige la carpeta:</b></label>
+            <select name="carpeta_licitacion_masiva" style="padding: 5px 10px; border-radius: 6px; border: 1px solid #ccc; font-size: 13px;">
+                <option value="01. Bases de la Convocatoria">01. Bases de la Convocatoria</option>
+                <option value="02.1 Formatos de Cartas de Apoyo">02.1 Formatos de Cartas de Apoyo</option>
+                <option value="02.2 Cartas Formalizadas con ID's">02.2 Cartas Formalizadas con ID's</option>
+                <option value="03. Registros Sanitarios">03. Registros Sanitarios</option>
+                <option value="04. Folletos Completos">04. Folletos Completos</option>
+                <option value="05. GMP's">05. GMP's</option>
+                <option value="06. Certfcds. de Libr. Vent">06. Certfcds. de Libr. Vent</option>
+                <option value="07. Avisos y Licencias">07. Avisos y Licencias</option>
+                <option value="08. Altas de Farmacovigilancia">08. Altas de Farmacovigilancia</option>
+                <option value="09. Escanogramas">09. Escanogramas</option>
+                <option value="10. Envío por Email">10. Envío por Email</option>
+                <option value="11. Acta de Fallo o Pedido(s)">11. Acta de Fallo o Pedido(s)</option>
+                <option value="12. Notas Aclaratorias (Observaciones)">12. Notas Aclaratorias (Observaciones)</option>
+            </select>
+        </div>
+        <div>
+            <label style="font-size: 12px; color: #555; margin-right: 6px;"><b>2. Selecciona archivos:</b></label>
+            <input type="file" name="archivos_bases" multiple style="font-size: 13px;">
+        </div>
+    </div>
     <small style="color: #666;">
         Selecciona todos los archivos juntos (con <b>Ctrl + A</b> o manteniendo <b>Ctrl</b>) y luego presiona <b>Guardar</b>.
     </small>
 </div>
-{% include "admin/edit_inline/tabular.html" %}
+
+<div {% if not user.is_superuser %}style="display: none;"{% endif %}>
+    {% include "admin/edit_inline/tabular.html" %}
+</div>

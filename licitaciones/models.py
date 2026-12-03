@@ -1481,18 +1481,46 @@ def ruta_bases_cotizacion(instance, filename):
     return f"Comercial/{dependencia}/{evento}/Bases/{filename}"
 
 
+CARPETAS_LICITACION = [
+    ('01. Bases de la Convocatoria', '01. Bases de la Convocatoria'),
+    ('02.1 Formatos de Cartas de Apoyo', '02.1 Formatos de Cartas de Apoyo'),
+    ("02.2 Cartas Formalizadas con ID's", "02.2 Cartas Formalizadas con ID's"),
+    ('03. Registros Sanitarios', '03. Registros Sanitarios'),
+    ('04. Folletos Completos', '04. Folletos Completos'),
+    ("05. GMP's", "05. GMP's"),
+    ('06. Certfcds. de Libr. Vent', '06. Certfcds. de Libr. Vent'),
+    ('07. Avisos y Licencias', '07. Avisos y Licencias'),
+    ('08. Altas de Farmacovigilancia', '08. Altas de Farmacovigilancia'),
+    ('09. Escanogramas', '09. Escanogramas'),
+    ('10. Envío por Email', '10. Envío por Email'),
+    ('11. Acta de Fallo o Pedido(s)', '11. Acta de Fallo o Pedido(s)'),
+    ('12. Notas Aclaratorias (Observaciones)', '12. Notas Aclaratorias (Observaciones)'),
+]
+
+def ruta_bases_licitacion(instance, filename):
+    dependencia = _limpiar_carpeta(instance.licitacion.dependencia_real)
+    evento = _limpiar_carpeta(instance.licitacion.num_procedimiento)
+    carpeta = _limpiar_carpeta(instance.carpeta or '01. Bases de la Convocatoria')
+    return f"Comercial/{dependencia}/{evento}/{carpeta}/{filename}"
+
 class DocumentoBaseLicitacion(models.Model):
     licitacion = models.ForeignKey(Licitacion, related_name='documentos_bases', on_delete=models.CASCADE)
-    archivo = models.FileField(upload_to=ruta_bases_licitacion, verbose_name="Archivo de Bases / Anexo")
+    carpeta = models.CharField(
+        max_length=100,
+        choices=CARPETAS_LICITACION,
+        default='01. Bases de la Convocatoria',
+        verbose_name="Carpeta destino"
+    )
+    archivo = models.FileField(upload_to=ruta_bases_licitacion, verbose_name="Archivo / Documento")
     descripcion = models.CharField("Descripción", max_length=150, blank=True, help_text="Ej. Convocatoria, Anexo Técnico, Junta de Aclaraciones")
     fecha_subida = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = "Documento de Bases"
-        verbose_name_plural = "📂 Bases del Evento (Amazon S3)"
+        verbose_name = "Documento de Licitación"
+        verbose_name_plural = "📂 Expediente de Licitación (Amazon S3)"
 
     def __str__(self):
-        return self.descripcion or self.archivo.name
+        return f"{self.carpeta} - {self.descripcion or self.archivo.name}"
 
 
 class DocumentoBaseCotizacion(models.Model):
@@ -1581,6 +1609,28 @@ def crear_carpetas_contrato_s3(sender, instance, **kwargs):
         )
         for carpeta, _ in CARPETAS_CONTRATO:
             key = f"media/{empresa_slug}/Comercial/Contratos/{dep}/{evento}/{num}/{carpeta}/"
+            s3.put_object(Bucket=bucket, Key=key, Body=b'')
+    except Exception:
+        pass
+
+@receiver(post_save, sender=Licitacion)
+def crear_carpetas_licitacion_s3(sender, instance, **kwargs):
+    bucket = getattr(settings, 'AWS_STORAGE_BUCKET_NAME', '')
+    if not bucket:
+        return
+    try:
+        empresa_slug = getattr(settings, 'EMPRESA_SLUG', 'gpharma')
+        dep = _limpiar_carpeta(instance.dependencia_real)
+        evento = _limpiar_carpeta(instance.num_procedimiento)
+        s3 = boto3.client(
+            's3',
+            aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
+            aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
+            region_name=getattr(settings, 'AWS_S3_REGION_NAME', 'us-east-2'),
+        )
+        for carpeta, _ in CARPETAS_LICITACION:
+            carpeta_limpia = _limpiar_carpeta(carpeta)
+            key = f"media/{empresa_slug}/Comercial/{dep}/{evento}/{carpeta_limpia}/"
             s3.put_object(Bucket=bucket, Key=key, Body=b'')
     except Exception:
         pass

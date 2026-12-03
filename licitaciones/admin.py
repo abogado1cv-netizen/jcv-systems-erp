@@ -765,8 +765,8 @@ class CotizacionAdminForm(forms.ModelForm):
 
 class DocumentoBaseLicitacionInline(admin.TabularInline):
     model = DocumentoBaseLicitacion
-    extra = 1
-    fields = ('archivo', 'descripcion')
+    extra = 0
+    fields = ('carpeta', 'archivo', 'descripcion')
     template = 'admin/bases_s3_inline.html'
 
 class DocumentoBaseCotizacionInline(admin.TabularInline):
@@ -1092,13 +1092,14 @@ class LicitacionAdmin(admin.ModelAdmin):
             if claves_rechazadas:
                 rechazadas_str = ", ".join(list(set(claves_rechazadas))[:10])
                 messages.error(request, f"🛑 BLOQUEO DE SEGURIDAD: Se rechazaron {len(claves_rechazadas)} claves por no cumplir el formato estricto de 12 dígitos (XXX.XXX.XXXX.XX). Ejemplos: {rechazadas_str}")
+        carpeta = request.POST.get('carpeta_licitacion_masiva', '01. Bases de la Convocatoria')
         for archivo in request.FILES.getlist('archivos_bases'):
             DocumentoBaseLicitacion.objects.create(
-               licitacion=obj,
-               archivo=archivo,
-               descripcion=archivo.name
+                licitacion=obj,
+                carpeta=carpeta,
+                archivo=archivo,
+                descripcion=archivo.name
             )
-
     def borrar_partidas_view(self, request, object_id):
         licitacion = self.get_object(request, object_id)
         cantidad = licitacion.partidas.count()
