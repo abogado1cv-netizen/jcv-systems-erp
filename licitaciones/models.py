@@ -1511,7 +1511,7 @@ class DocumentoBaseLicitacion(models.Model):
         default='01. Bases de la Convocatoria',
         verbose_name="Carpeta destino"
     )
-    archivo = models.FileField(upload_to=ruta_bases_licitacion, verbose_name="Archivo / Documento")
+    archivo = models.FileField(upload_to=ruta_bases_licitacion, max_length=500, verbose_name="Archivo / Documento")
     descripcion = models.CharField("Descripción", max_length=150, blank=True, help_text="Ej. Convocatoria, Anexo Técnico, Junta de Aclaraciones")
     fecha_subida = models.DateTimeField(auto_now_add=True)
 
@@ -1525,7 +1525,7 @@ class DocumentoBaseLicitacion(models.Model):
 
 class DocumentoBaseCotizacion(models.Model):
     cotizacion = models.ForeignKey(Cotizacion, related_name='documentos_bases', on_delete=models.CASCADE)
-    archivo = models.FileField(upload_to=ruta_bases_cotizacion, verbose_name="Archivo de Bases / Solicitud")
+    archivo = models.FileField(upload_to=ruta_bases_cotizacion, max_length=500, verbose_name="Archivo de Bases / Solicitud")
     descripcion = models.CharField("Descripción", max_length=150, blank=True, help_text="Ej. Bases, Solicitud de Cotización, Anexo")
     fecha_subida = models.DateTimeField(auto_now_add=True)
 
@@ -1575,6 +1575,7 @@ class DocumentoContrato(models.Model):
     )
     archivo = models.FileField(
         upload_to=ruta_documento_contrato,
+        max_length=500,
         verbose_name="Documento"
     )
     descripcion = models.CharField(
