@@ -1640,6 +1640,9 @@ class ContratoAdmin(ImportExportModelAdmin):
         return format_html('<b style="color: #28a745;">${}</b>', f"{obj.monto_total_contrato:,.2f}")
     mostrar_monto.short_description = "Monto Total Máximo"
 
+    def import_action(self, request, *args, **kwargs):
+        return redirect('admin:actualizar_avance_excel')
+    
     def get_urls(self):
         urls = super().get_urls()
         custom_urls = [
