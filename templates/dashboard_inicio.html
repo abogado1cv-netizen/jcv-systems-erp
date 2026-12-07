@@ -25,6 +25,12 @@
         font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     }
 
+    {% if not request.user.is_superuser and request.user.control_acceso.solo_dashboards %}
+    /* OCULTA EL MENÚ LATERAL PARA USUARIOS DE SOLO DASHBOARDS */
+    .main-sidebar, .nav-item a[data-widget="pushmenu"] { display: none !important; }
+    .content-wrapper, .main-header, .main-footer { margin-left: 0 !important; }
+    {% endif %}
+
     /* -------------------------------------------
        BARRA SUPERIOR DE BÚSQUEDA
        ------------------------------------------- */
@@ -115,6 +121,7 @@
     </div>
 </div>
 
+{% if request.user.is_superuser or not request.user.control_acceso.solo_dashboards %}
 
 <div class="app-section">
     <div class="section-title">1. Catálogos y Configuración</div>
@@ -220,4 +227,54 @@
     </div>
 </div>
 
+{% else %}
+
+<div class="app-section">
+    <div class="section-title">Mis Dashboards Autorizados</div>
+    <div class="app-grid">
+        {% if request.user.control_acceso.dash_comercial %}
+        <a href="/dashboard/licitaciones/" class="app-card">
+            <div class="app-icon-box bg-blue-light"><i class="fas fa-chart-bar"></i></div>
+            <div class="app-label">Comercial</div>
+        </a>
+        {% endif %}
+
+        {% if request.user.control_acceso.dash_precios %}
+        <a href="/dashboard/historial-precios/" class="app-card">
+            <div class="app-icon-box bg-purple-light"><i class="fas fa-search-dollar"></i></div>
+            <div class="app-label">Historial de Precios</div>
+        </a>
+        {% endif %}
+
+        {% if request.user.control_acceso.dash_contratos %}
+        <a href="/dashboard/contratos/" class="app-card">
+            <div class="app-icon-box bg-orange-light"><i class="fas fa-file-contract"></i></div>
+            <div class="app-label">Contratos</div>
+        </a>
+        {% endif %}
+
+        {% if request.user.control_acceso.dash_compras %}
+        <a href="/dashboard/compras/" class="app-card">
+            <div class="app-icon-box bg-red-light"><i class="fas fa-shopping-cart"></i></div>
+            <div class="app-label">Compras</div>
+        </a>
+        {% endif %}
+
+        {% if request.user.control_acceso.dash_logistica %}
+        <a href="/dashboard/ordenes/" class="app-card">
+            <div class="app-icon-box bg-green-light"><i class="fas fa-truck-loading"></i></div>
+            <div class="app-label">Logística</div>
+        </a>
+        {% endif %}
+
+        {% if request.user.control_acceso.dash_almacen %}
+        <a href="/dashboard/inventario/" class="app-card">
+            <div class="app-icon-box bg-yellow-light"><i class="fas fa-boxes"></i></div>
+            <div class="app-label">Almacén</div>
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+{% endif %}
 {% endblock %}
