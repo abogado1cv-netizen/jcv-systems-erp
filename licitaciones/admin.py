@@ -24,6 +24,8 @@ from django.urls import reverse
 from .models import HistorialPrecio
 from django.template.loader import render_to_string
 from django.utils.html import strip_tags
+from decimal import Decimal
+from datetime import date
 import re
 
 from .models import (
@@ -1640,7 +1642,10 @@ class ContratoAdmin(ImportExportModelAdmin):
 
     def get_urls(self):
         urls = super().get_urls()
-        custom_urls = [path('<path:object_id>/seleccionar-claves/', self.admin_site.admin_view(self.seleccionar_claves_view), name='seleccionar_claves_contrato')]
+        custom_urls = [
+            path('<path:object_id>/seleccionar-claves/', self.admin_site.admin_view(self.seleccionar_claves_view), name='seleccionar_claves_contrato'),
+            path('actualizar-avance-excel/', self.admin_site.admin_view(self.actualizar_avance_excel_view), name='actualizar_avance_excel'),
+        ]    
         return custom_urls + urls
     
     def boton_expediente(self, obj):
@@ -1709,7 +1714,192 @@ class ContratoAdmin(ImportExportModelAdmin):
              descripcion=archivo.name
          )
 
+    def actualizar_avance_excel_view(self, request):
+        if request.method == 'POST' and request.FILES.get('archivo_excel'):
+            archivo = request.FILES['archivo_excel']
+            wb = openpyxl.load_workbook(archivo, data_only=True)
 
+            mapa_dep = {
+                'IMSS': 'IMSS_ORDINARIO',
+                'IMSS ORDINARIO': 'IMSS_ORDINARIO',
+                'ISSSTE': 'ISSSTE',
+                'BIENESTAR': 'IMSS_BIENESTAR',
+                'IMSS BIENESTAR': 'IMSS_BIENESTAR',
+                'IMSS-BIENESTAR': 'IMSS_BIENESTAR',
+                'BIRMEX': 'BIRMEX',
+                'PEMEX': 'PEMEX',
+                'CONASAMA': 'CONASAMA',
+                'CCINSHAE': 'CCINSHAE',
+            }
+
+            def _num_int(val):
+                try:
+                    return int(round(float(val))) if val not in (None, '', '.', '-') else 0
+                except (ValueError, TypeError):
+                    return 0
+
+            def _num_dec(val):
+                try:
+                    return Decimal(str(round(float(val), 2))) if val not in (None, '', '.', '-') else Decimal('0.00')
+                except (ValueError, TypeError):
+                    return Decimal('0.00')
+
+            contratos_creados = 0
+            claves_actualizadas = 0
+            claves_con_aumento = 0
+            claves_nuevas = 0
+
+            for nombre_hoja in wb.sheetnames:
+                ws = wb[nombre_hoja]
+                fila_header = None
+                headers = {}
+                for r_idx, row in enumerate(ws.iter_rows(min_row=1, max_row=10, values_only=True), 1):
+                    vals = [str(c).strip().upper() if c is not None else '' for c in row]
+                    if any(v == 'CONTRATO' for v in vals) and any(v == 'CLAVE' for v in vals):
+                        fila_header = r_idx
+                        for c_idx, v in enumerate(vals):
+                            if v and v not in headers:
+                                headers[v] = c_idx
+                        break
+
+                if not fila_header:
+                    continue
+
+                def _col(row_vals, *nombres):
+                    for n in nombres:
+                        for h_key, idx in headers.items():
+                            if n in h_key and idx < len(row_vals):
+                                return row_vals[idx]
+                    return None
+
+                for row in ws.iter_rows(min_row=fila_header + 1, values_only=True):
+                    num_contrato = str(_col(row, 'CONTRATO') or '').strip()
+                    clave_raw = str(_col(row, 'CLAVE') or '').strip()
+                    precio_raw = str(_col(row, 'PRECIO') or '').strip().upper()
+
+                    if not num_contrato or num_contrato in ('.', '-', 'TOTAL') or not clave_raw or clave_raw in ('.', '-', 'TOTAL') or precio_raw == 'TOTAL':
+                        continue
+
+                    empresa_str = str(_col(row, 'EMPRESA', 'RAZON SOCIAL') or '').strip()
+                    lic_str = str(_col(row, 'LICITACIÓN', 'LICITACION', 'EVENTO') or '').strip()
+                    cliente_str = str(_col(row, 'CLIENTE', 'DEPENDENCIA') or nombre_hoja).strip().upper()
+                    vigencia_str = str(_col(row, 'VIGENCIA') or '').strip()
+                    vig_amp = _col(row, 'VIGENCIA AMPLIACION')
+                    if hasattr(vig_amp, 'date'):
+                        vig_amp = vig_amp.date()
+                    elif not isinstance(vig_amp, date):
+                        vig_amp = None
+
+                    empresa_obj = None
+                    if empresa_str and empresa_str != '.':
+                        empresa_obj, _ = Empresa.objects.get_or_create(nombre=empresa_str)
+
+                    dep_code = mapa_dep.get(cliente_str, 'OTRA')
+
+                    lic_obj = None
+                    if lic_str and lic_str != '.':
+                        lic_obj, _ = Licitacion.objects.get_or_create(
+                            num_procedimiento=lic_str,
+                            defaults={'dependencia': dep_code, 'empresa': empresa_obj}
+                        )
+
+                    contrato_obj, creado_c = Contrato.objects.update_or_create(
+                        numero_contrato=num_contrato,
+                        defaults={
+                            'empresa': empresa_obj,
+                            'dependencia': dep_code,
+                            'licitacion_origen': lic_obj,
+                            'vigencia_texto': vigencia_str if vigencia_str != '.' else None,
+                            'vigencia_ampliacion': vig_amp,
+                        }
+                    )
+                    if creado_c:
+                        contratos_creados += 1
+
+                    med_obj = CatalogoMedicamento.objects.filter(clave_sector__iexact=clave_raw).first()
+                    if not med_obj:
+                        med_obj = CatalogoMedicamento.objects.filter(clave_sector__icontains=clave_raw).first()
+                    if not med_obj:
+                        desc = str(_col(row, 'DESCRIPCIÓN', 'DESCRIPCION') or 'Agregada por Excel de Contratos').strip()
+                        med_obj = CatalogoMedicamento.objects.create(
+                            clave_sector=clave_raw,
+                            descripcion=desc,
+                            denominacion_generica=desc,
+                            denominacion_distintiva='',
+                            fabricante='',
+                            rfc_fabricante='',
+                            pais_fabricacion='',
+                            num_registro_sanitario='',
+                            codigo_barras='',
+                        )
+
+                    cant_max = _num_int(_col(row, 'MÁXIMA EN UNIDADES', 'MAXIMA EN UNIDADES'))
+                    ampliacion = _num_int(_col(row, '20 AMPLIACION', 'AMPLIACION'))
+                    precio = _num_dec(_col(row, 'PRECIO'))
+                    ej_2025 = _num_int(_col(row, 'EJERCIDO 2025'))
+                    ent_2025 = _num_int(_col(row, 'ENTREGADO 2025'))
+                    ej_2026 = _num_int(_col(row, 'EJERCIDO 2026'))
+                    ent_2026 = _num_int(_col(row, 'ENTREGADO 2026'))
+                    tot_ej = ej_2025 + ej_2026
+                    tot_ent = ent_2025 + ent_2026
+
+                    clave_obj = ClaveContrato.objects.filter(contrato=contrato_obj, medicamento=med_obj).first()
+                    if clave_obj:
+                        hubo_aumento = (
+                            tot_ej > clave_obj.piezas_historicas_solicitadas or
+                            tot_ent > clave_obj.piezas_historicas_entregadas or
+                            ampliacion > clave_obj.cantidad_ampliada
+                        )
+                        clave_obj.cantidad_maxima = cant_max
+                        clave_obj.cantidad_ampliada = ampliacion
+                        clave_obj.precio_neto = precio
+                        clave_obj.ejercido_2025 = ej_2025
+                        clave_obj.entregado_2025 = ent_2025
+                        clave_obj.ejercido_2026 = ej_2026
+                        clave_obj.entregado_2026 = ent_2026
+                        clave_obj.piezas_historicas_solicitadas = tot_ej
+                        clave_obj.piezas_historicas_entregadas = tot_ent
+                        clave_obj.save()
+                        claves_actualizadas += 1
+                        if hubo_aumento:
+                            claves_con_aumento += 1
+                    else:
+                        ClaveContrato.objects.create(
+                            contrato=contrato_obj,
+                            medicamento=med_obj,
+                            cantidad_maxima=cant_max,
+                            cantidad_ampliada=ampliacion,
+                            precio_neto=precio,
+                            ejercido_2025=ej_2025,
+                            entregado_2025=ent_2025,
+                            ejercido_2026=ej_2026,
+                            entregado_2026=ent_2026,
+                            piezas_historicas_solicitadas=tot_ej,
+                            piezas_historicas_entregadas=tot_ent,
+                        )
+                        claves_nuevas += 1
+
+            messages.success(
+                request,
+                f"✅ Excel procesado sin duplicados: {contratos_creados} contratos nuevos, "
+                f"{claves_nuevas} claves nuevas, {claves_actualizadas} claves revisadas/actualizadas "
+                f"({claves_con_aumento} con aumento en cantidades)."
+            )
+            return redirect('admin:licitaciones_contrato_changelist')
+
+        html = f"""
+        <div style="max-width:520px; margin:40px auto; padding:28px; background:#fff; border-radius:12px; box-shadow:0 4px 20px rgba(0,0,0,0.08); font-family:sans-serif;">
+            <h2 style="margin-top:0; color:#1e293b;">📥 Actualizar Avance de Contratos (Excel)</h2>
+            <p style="color:#475569; font-size:14px;">Sube el archivo Excel con las pestañas que tengas (IMSS, ISSSTE, BIENESTAR, BIRMEX, PEMEX, CONASAMA, CCINSHAE). El sistema procesará solo las que existan y actualizará cantidades sin duplicar.</p>
+            <form method="post" enctype="multipart/form-data">
+                <input type="hidden" name="csrfmiddlewaretoken" value="{request.META.get('CSRF_COOKIE', '')}">
+                <input type="file" name="archivo_excel" accept=".xlsx" required style="margin:15px 0; display:block;">
+                <button type="submit" style="background:#16a34a; color:#fff; border:none; padding:10px 20px; border-radius:8px; font-weight:bold; cursor:pointer;">Subir y Actualizar Dashboard</button>
+                <a href="/admin/licitaciones/contrato/" style="margin-left:12px; color:#64748b; text-decoration:none;">Cancelar</a>
+            </form>
+        </div>
+        """
+        return HttpResponse(html)
 # ==========================================
 # RECURSOS LOGÍSTICOS
 # ==========================================

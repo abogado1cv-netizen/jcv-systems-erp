@@ -55,6 +55,7 @@ DEPENDENCIAS_MAESTRAS = [
         ('CENAPRECE', 'Centro Nacional de Programas Preventivos y Control de Enfermedades'),
         ('CENSIDA', 'Centro Nacional para la Prevención y el Control del VIH y el SIDA'),
         ('BIRMEX', 'Laboratorios de Biológicos y Reactivos de México'),
+        ('CCINSHAE', 'Comisión Coordinadora de Institutos Nacionales de Salud y Hospitales de Alta Especialidad (CCINSHAE)'),
     )),
     ('HRAE_REGIONALES', (
         ('HRAE_BAJIO', 'HRAE del Bajío'),
@@ -310,6 +311,8 @@ class Contrato(models.Model):
     dependencia = models.CharField(max_length=100, choices=DEPENDENCIAS_MAESTRAS, verbose_name="Dependencia / Cliente")
     fecha_inicio = models.DateField(verbose_name="Inicio de Vigencia", null=True, blank=True)
     fecha_fin = models.DateField(verbose_name="Fin de Vigencia", null=True, blank=True)
+    vigencia_texto = models.CharField(max_length=50, blank=True, null=True, verbose_name="Vigencia (Ej. 2025-2026)")
+    vigencia_ampliacion = models.DateField(blank=True, null=True, verbose_name="Vigencia Ampliación")
     licitacion_origen = models.ForeignKey('Licitacion', on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Viene de la Licitación")
     
     tiene_convenio_modificatorio = models.BooleanField(default=False, verbose_name="¿Tiene Convenio Modificatorio?")
@@ -413,6 +416,10 @@ class ClaveContrato(models.Model):
     piezas_historicas_solicitadas = models.IntegerField(default=0, verbose_name="Cant. Ejercida")
     piezas_historicas_entregadas = models.IntegerField(default=0, verbose_name="Cant. Entregada")
     piezas_vigentes_pendientes = models.IntegerField(default=0, verbose_name="Órdenes Vigentes Pendientes")
+    ejercido_2025 = models.IntegerField(default=0, verbose_name="Ejercido 2025")
+    entregado_2025 = models.IntegerField(default=0, verbose_name="Entregado 2025")
+    ejercido_2026 = models.IntegerField(default=0, verbose_name="Ejercido 2026")
+    entregado_2026 = models.IntegerField(default=0, verbose_name="Entregado 2026")
     
     class Meta:
         verbose_name = "Clave Asignada"
