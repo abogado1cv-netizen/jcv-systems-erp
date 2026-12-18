@@ -2028,6 +2028,7 @@ class OrdenSuministroAdmin(ImportExportModelAdmin):
         urls = super().get_urls()
         custom_urls = [
             path('importar-ordenes/', self.admin_site.admin_view(self.importar_ordenes_view), name='importar_ordenes_suministro'),
+            path('resumen-estados/', self.admin_site.admin_view(self.resumen_estados_view), name='resumen_estados_ordenes'),
             path('<path:object_id>/surtir/', self.admin_site.admin_view(self.surtir_orden_view), name='surtir_orden_logistica')
             ]
         return custom_urls + urls
@@ -2315,7 +2316,196 @@ class OrdenSuministroAdmin(ImportExportModelAdmin):
         </div>
         """
         return HttpResponse(html)
+    def resumen_estados_view(self, request):
+        import unicodedata
 
+        def _limpiar(txt):
+            if not txt:
+                return ''
+            txt = unicodedata.normalize('NFKD', str(txt).upper())
+            return ''.join(c for c in txt if not unicodedata.combining(c)).strip()
+
+        ESTADOS_MX = [
+            ('BAJA CALIFORNIA SUR', ['BAJA CALIFORNIA SUR', 'B.C.S.', 'BCS']),
+            ('BAJA CALIFORNIA', ['BAJA CALIFORNIA', 'B.C.']),
+            ('CIUDAD DE MEXICO', ['CIUDAD DE MEXICO', 'CDMX', 'DISTRITO FEDERAL', 'D.F.']),
+            ('ESTADO DE MEXICO', ['ESTADO DE MEXICO', 'EDO. DE MEXICO', 'EDO MEX', 'EDOMEX', 'MEXICO ORIENTE', 'MEXICO PONIENTE', 'TOLUCA', 'NAUCALPAN', 'ECATEPEC']),
+            ('AGUASCALIENTES', ['AGUASCALIENTES']),
+            ('CAMPECHE', ['CAMPECHE']),
+            ('CHIAPAS', ['CHIAPAS']),
+            ('CHIHUAHUA', ['CHIHUAHUA']),
+            ('COAHUILA', ['COAHUILA']),
+            ('COLIMA', ['COLIMA']),
+            ('DURANGO', ['DURANGO']),
+            ('GUANAJUATO', ['GUANAJUATO']),
+            ('GUERRERO', ['GUERRERO']),
+            ('HIDALGO', ['HIDALGO']),
+            ('JALISCO', ['JALISCO']),
+            ('MICHOACAN', ['MICHOACAN']),
+            ('MORELOS', ['MORELOS']),
+            ('NAYARIT', ['NAYARIT']),
+            ('NUEVO LEON', ['NUEVO LEON']),
+            ('OAXACA', ['OAXACA']),
+            ('PUEBLA', ['PUEBLA']),
+            ('QUERETARO', ['QUERETARO']),
+            ('QUINTANA ROO', ['QUINTANA ROO']),
+            ('SAN LUIS POTOSI', ['SAN LUIS POTOSI']),
+            ('SINALOA', ['SINALOA']),
+            ('SONORA', ['SONORA']),
+            ('TABASCO', ['TABASCO']),
+            ('TAMAULIPAS', ['TAMAULIPAS']),
+            ('TLAXCALA', ['TLAXCALA']),
+            ('VERACRUZ', ['VERACRUZ']),
+            ('YUCATAN', ['YUCATAN']),
+            ('ZACATECAS', ['ZACATECAS']),
+        ]
+
+        def _detectar_estado(orden):
+            texto = _limpiar(f"{orden.entidad_destino or ''} {orden.nombre_unidad or ''}")
+            for nombre_oficial, variantes in ESTADOS_MX:
+                for v in variantes:
+                    if v in texto:
+                        return nombre_oficial
+            return 'SIN ESTADO DEFINIDO'
+
+        solo_activas = request.GET.get('solo_activas') == '1'
+        qs = OrdenSuministro.objects.filter(tipo_documento='SUMINISTRO').prefetch_related('partidas')
+        if solo_activas:
+            qs = qs.exclude(estatus__in=['CANCELADA', 'CANCELADA_EVIDENCIA'])
+
+        resumen = {}
+        tot_ord_imss = 0
+        tot_val_imss = 0.0
+        tot_ord_bien = 0
+        tot_val_bien = 0.0
+        tot_ord_otras = 0
+        tot_val_otras = 0.0
+
+        for o in qs:
+            estado = _detectar_estado(o)
+            valor = float(o.valor_total or 0)
+            if estado not in resumen:
+                resumen[estado] = {
+                    'ord_imss': 0, 'val_imss': 0.0,
+                    'ord_bien': 0, 'val_bien': 0.0,
+                    'ord_otras': 0, 'val_otras': 0.0,
+                    'total_ord': 0, 'total_val': 0.0,
+                }
+
+            resumen[estado]['total_ord'] += 1
+            resumen[estado]['total_val'] += valor
+
+            if o.dependencia == 'IMSS_ORDINARIO':
+                resumen[estado]['ord_imss'] += 1
+                resumen[estado]['val_imss'] += valor
+                tot_ord_imss += 1
+                tot_val_imss += valor
+            elif o.dependencia == 'IMSS_BIENESTAR':
+                resumen[estado]['ord_bien'] += 1
+                resumen[estado]['val_bien'] += valor
+                tot_ord_bien += 1
+                tot_val_bien += valor
+            else:
+                resumen[estado]['ord_otras'] += 1
+                resumen[estado]['val_otras'] += valor
+                tot_ord_otras += 1
+                tot_val_otras += valor
+
+        filas_ordenadas = sorted(resumen.items(), key=lambda x: x[1]['total_val'], reverse=True)
+        total_ordenes_global = tot_ord_imss + tot_ord_bien + tot_ord_otras
+        total_valor_global = tot_val_imss + tot_val_bien + tot_val_otras
+
+        filas_html = ""
+        for est, d in filas_ordenadas:
+            filas_html += f"""
+            <tr>
+                <td style="font-weight:700; color:#1e293b;">{est}</td>
+                <td style="text-align:center;">{d['ord_imss']:,}</td>
+                <td style="text-align:right; color:#0369a1;">${d['val_imss']:,.2f}</td>
+                <td style="text-align:center;">{d['ord_bien']:,}</td>
+                <td style="text-align:right; color:#15803d;">${d['val_bien']:,.2f}</td>
+                <td style="text-align:center; font-weight:700;">{d['total_ord']:,}</td>
+                <td style="text-align:right; font-weight:700; color:#0f172a;">${d['total_val']:,.2f}</td>
+            </tr>
+            """
+
+        btn_filtro = (
+            '<a href="?" style="background:#475569; color:#fff; padding:8px 14px; border-radius:8px; text-decoration:none; font-size:13px; font-weight:600;">Ver Todas (Incl. Canceladas)</a>'
+            if solo_activas else
+            '<a href="?solo_activas=1" style="background:#0071e3; color:#fff; padding:8px 14px; border-radius:8px; text-decoration:none; font-size:13px; font-weight:600;">Ocultar Canceladas</a>'
+        )
+
+        html = f"""
+        <html>
+        <head><title>Resumen por Estado - Órdenes de Suministro</title></head>
+        <body style="font-family:'Segoe UI',sans-serif; background:#f1f5f9; margin:0; padding:28px;">
+            <div style="max-width:1100px; margin:0 auto;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+                    <div>
+                        <h2 style="margin:0; color:#0f172a;">🗺️ Cuantificación de Órdenes por Estado</h2>
+                        <span style="color:#64748b; font-size:13px;">Desglose de valores ($) y cantidad de órdenes: IMSS Ordinario vs. IMSS Bienestar</span>
+                    </div>
+                    <div style="display:flex; gap:10px;">
+                        {btn_filtro}
+                        <a href="/admin/licitaciones/ordensuministro/" style="background:#e2e8f0; color:#1e293b; padding:8px 14px; border-radius:8px; text-decoration:none; font-size:13px; font-weight:600;">⬅ Volver a Órdenes</a>
+                    </div>
+                </div>
+
+                <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:14px; margin-bottom:22px;">
+                    <div style="background:#fff; padding:16px; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.05);">
+                        <div style="font-size:12px; color:#64748b; font-weight:600;">TOTAL ÓRDENES</div>
+                        <div style="font-size:26px; font-weight:800; color:#0f172a;">{total_ordenes_global:,}</div>
+                    </div>
+                    <div style="background:#fff; padding:16px; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.05); border-left:4px solid #0284c7;">
+                        <div style="font-size:12px; color:#0369a1; font-weight:600;">IMSS ORDINARIO</div>
+                        <div style="font-size:22px; font-weight:800; color:#0369a1;">{tot_ord_imss:,} órdenes</div>
+                        <div style="font-size:13px; color:#475569;">${tot_val_imss:,.2f}</div>
+                    </div>
+                    <div style="background:#fff; padding:16px; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.05); border-left:4px solid #16a34a;">
+                        <div style="font-size:12px; color:#15803d; font-weight:600;">IMSS BIENESTAR</div>
+                        <div style="font-size:22px; font-weight:800; color:#15803d;">{tot_ord_bien:,} órdenes</div>
+                        <div style="font-size:13px; color:#475569;">${tot_val_bien:,.2f}</div>
+                    </div>
+                    <div style="background:#fff; padding:16px; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.05); border-left:4px solid #7c3aed;">
+                        <div style="font-size:12px; color:#6d28d9; font-weight:600;">VALOR TOTAL GLOBAL</div>
+                        <div style="font-size:22px; font-weight:800; color:#0f172a;">${total_valor_global:,.2f}</div>
+                    </div>
+                </div>
+
+                <div style="background:#fff; border-radius:12px; box-shadow:0 2px 12px rgba(0,0,0,0.06); overflow:hidden;">
+                    <table style="width:100%; border-collapse:collapse; font-size:14px;">
+                        <thead>
+                            <tr style="background:#1e293b; color:#fff;">
+                                <th style="padding:12px; text-align:left;">Estado</th>
+                                <th style="padding:12px; text-align:center;">Órdenes IMSS Ord.</th>
+                                <th style="padding:12px; text-align:right;">Valor IMSS Ord. ($)</th>
+                                <th style="padding:12px; text-align:center;">Órdenes IMSS Bien.</th>
+                                <th style="padding:12px; text-align:right;">Valor IMSS Bien. ($)</th>
+                                <th style="padding:12px; text-align:center;">Total Órdenes</th>
+                                <th style="padding:12px; text-align:right;">Valor Total ($)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {filas_html}
+                        </tbody>
+                        <tfoot>
+                            <tr style="background:#f8fafc; font-weight:800; border-top:2px solid #cbd5e1;">
+                                <td style="padding:12px;">TOTAL GENERAL</td>
+                                <td style="padding:12px; text-align:center;">{tot_ord_imss:,}</td>
+                                <td style="padding:12px; text-align:right; color:#0369a1;">${tot_val_imss:,.2f}</td>
+                                <td style="padding:12px; text-align:center;">{tot_ord_bien:,}</td>
+                                <td style="padding:12px; text-align:right; color:#15803d;">${tot_val_bien:,.2f}</td>
+                                <td style="padding:12px; text-align:center;">{total_ordenes_global:,}</td>
+                                <td style="padding:12px; text-align:right;">${total_valor_global:,.2f}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        return HttpResponse(html)
 # ==========================================
 # REGISTRO DEL NUEVO MÓDULO DE INVENTARIO
 # ==========================================
