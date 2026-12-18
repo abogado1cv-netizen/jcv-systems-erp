@@ -2001,7 +2001,7 @@ class OrdenSuministroAdmin(ImportExportModelAdmin):
             piezas_entregadas = sum((r.cantidad_entregada or 0) for r in obj.remisiones.exclude(estatus_viaje='RECHAZO'))
             if piezas_entregadas > 0:
                 return format_html('<div style="text-align: center; line-height: 1.2;"><span style="background-color: #000; color: white; padding: 4px 8px; border-radius: 4px; font-weight: bold; font-size: 10px; display: block; margin-bottom: 2px;">🚨 CANCELADA (TIENE EVIDENCIA)</span><span style="font-size: 10px; color: #dc3545; font-weight: bold;">Se entregaron {} pzas</span></div>', f"{piezas_entregadas:,}")
-            return format_html('<span style="background-color: #6f42c1; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold; font-size: 11px;">🚫 CANCELADA (Sin entregas)</span>')
+            return mark_safe('<span style="background-color: #6f42c1; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold; font-size: 11px;">🚫 CANCELADA (Sin entregas)</span>')
 
         if obj.estatus in ['PENDIENTE', 'PARCIAL'] and obj.dias_atraso > 0:
             return format_html('<span style="background-color: #dc3545; color: white; padding: 5px 10px; border-radius: 4px; font-weight: bold; font-size: 11px;">⚠️ ATRASADA ({} DÍAS)</span>', obj.dias_atraso)
