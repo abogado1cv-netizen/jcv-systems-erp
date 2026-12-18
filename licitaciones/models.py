@@ -479,8 +479,10 @@ class OrdenSuministro(models.Model):
     razon_social = models.CharField(max_length=200, blank=True, null=True, verbose_name="Razón Social (Empresa)")
     dependencia = models.CharField(max_length=100, choices=DEPENDENCIAS_MAESTRAS, blank=True, null=True, verbose_name="Dependencia / Institución")
     numero_orden_suministro = models.CharField(max_length=150, verbose_name="Folio (No. Orden / Pedido)")
+    numero_contrato = models.CharField(max_length=100, blank=True, null=True, verbose_name="Número de Contrato")
     
     clues_destino = models.CharField(max_length=100, blank=True, null=True, verbose_name="CLUES Destino")
+    almacen_entrega = models.CharField(max_length=250, blank=True, null=True, verbose_name="Almacén de Entrega")
     entidad_destino = models.CharField(max_length=250, blank=True, null=True, verbose_name="Entidad / Lugar de Entrega")
     nombre_unidad = models.CharField(max_length=250, blank=True, null=True, verbose_name="Nombre de Unidad / Dependencia")
     

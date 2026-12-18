@@ -1956,14 +1956,14 @@ class OrdenSuministroAdmin(ImportExportModelAdmin):
     resource_class = OrdenSuministroResource
     inlines = [PartidaOrdenInline]
     list_per_page = 50
-    list_display = ('razon_social', 'numero_orden_suministro', 'dependencia', 'nombre_unidad', 'piezas_solicitadas', 'piezas_entregadas', 'piezas_pendientes', 'estatus_logistico', 'monto_penalizacion', 'estatus', 'btn_surtir')
-    search_fields = ('numero_orden_suministro', 'dependencia', 'razon_social', 'nombre_unidad')
+    list_display = ('razon_social', 'numero_orden_suministro', 'numero_contrato', 'dependencia', 'entidad_destino', 'almacen_entrega', 'piezas_solicitadas', 'piezas_entregadas', 'piezas_pendientes', 'estatus_logistico', 'monto_penalizacion', 'estatus', 'btn_surtir')
+    search_fields = ('numero_orden_suministro', 'numero_contrato', 'dependencia', 'razon_social', 'entidad_destino', 'clues_destino', 'almacen_entrega', 'nombre_unidad')
     list_filter = ('razon_social', 'dependencia', 'estatus')
     list_editable = ('estatus',)
 
     fieldsets = (
-        ('1. Datos del Documento', {'fields': ('tipo_documento', 'numero_orden_suministro', 'fecha_recepcion', 'fecha_limite')}),
-        ('2. Cliente / Dependencia', {'fields': ('razon_social', 'dependencia', 'entidad_destino', 'clues_destino', 'nombre_unidad')}),
+        ('1. Datos del Documento', {'fields': ('tipo_documento', 'numero_orden_suministro', 'numero_contrato', 'fecha_recepcion', 'fecha_limite')}),
+        ('2. Cliente / Dependencia', {'fields': ('razon_social', 'dependencia', 'entidad_destino', 'clues_destino', 'almacen_entrega', 'nombre_unidad')}),
         ('3. Logística y Estatus', {'fields': ('estatus', 'fecha_entrega_real', 'motivo_incidencia')}),
     )
 
@@ -2020,10 +2020,16 @@ class OrdenSuministroAdmin(ImportExportModelAdmin):
         if obj.estatus == 'ENTREGADA': return mark_safe('<span style="color: green; font-weight:bold;">✔ Completada</span>')
         return format_html('<a class="button" href="{}/surtir/" style="background-color: #007bff; color:white; padding: 5px 10px; border-radius: 4px; text-decoration: none; font-weight:bold;">🚚 Surtir</a>', obj.id)
     btn_surtir.short_description = "Logística"
+
+    def import_action(self, request, *args, **kwargs):
+        return redirect('admin:importar_ordenes_suministro')
     
     def get_urls(self):
         urls = super().get_urls()
-        custom_urls = [path('<path:object_id>/surtir/', self.admin_site.admin_view(self.surtir_orden_view), name='surtir_orden_logistica')]
+        custom_urls = [
+            path('importar-ordenes/', self.admin_site.admin_view(self.importar_ordenes_view), name='importar_ordenes_suministro'),
+            path('<path:object_id>/surtir/', self.admin_site.admin_view(self.surtir_orden_view), name='surtir_orden_logistica')
+            ]
         return custom_urls + urls
 
     def surtir_orden_view(self, request, object_id):
@@ -2071,6 +2077,244 @@ class OrdenSuministroAdmin(ImportExportModelAdmin):
         actions = super().get_actions(request)
         if not request.user.is_superuser and 'marcar_como_canceladas' in actions: del actions['marcar_como_canceladas']
         return actions
+
+    def importar_ordenes_view(self, request):
+        if request.method == 'POST' and request.FILES.get('archivo_ordenes'):
+            import io
+            from datetime import datetime
+
+            archivo = request.FILES['archivo_ordenes']
+            nombre_archivo = archivo.name.lower()
+
+            def _parse_fecha(val):
+                if not val or str(val).strip() in ('', 'None', 'nan', '-', '.'):
+                    return None
+                if hasattr(val, 'date'):
+                    return val.date()
+                if isinstance(val, date):
+                    return val
+                txt = str(val).strip().split(' ')[0]
+                for fmt in ('%d/%m/%Y', '%Y-%m-%d', '%d-%m-%Y', '%Y/%m/%d'):
+                    try:
+                        return datetime.strptime(txt, fmt).date()
+                    except ValueError:
+                        continue
+                return None
+
+            def _num_int(val):
+                try:
+                    return int(round(float(str(val).replace(',', '').strip()))) if val not in (None, '', '.', '-') else 0
+                except (ValueError, TypeError):
+                    return 0
+
+            def _num_dec(val):
+                try:
+                    return Decimal(str(round(float(str(val).replace(',', '').replace('$', '').strip()), 2))) if val not in (None, '', '.', '-') else Decimal('0.00')
+                except (ValueError, TypeError):
+                    return Decimal('0.00')
+
+            def _normalizar_clave(raw):
+                txt = str(raw or '').strip()
+                if not txt:
+                    return ''
+                # IMSS Ordinario viene con espacios: "010 000 2540 00 00" -> "010.000.2540.00"
+                partes = txt.split()
+                if len(partes) >= 4 and '.' not in txt:
+                    if partes[0] == '060':
+                        return '.'.join(partes[:3])
+                    return '.'.join(partes[:4])
+                return txt
+
+            # 1. Leer filas (soporta .csv y .xlsx)
+            filas = []
+            headers = []
+            try:
+                if nombre_archivo.endswith('.csv'):
+                    raw_bytes = archivo.read()
+                    try:
+                        texto = raw_bytes.decode('utf-8-sig')
+                    except UnicodeDecodeError:
+                        texto = raw_bytes.decode('latin-1')
+                    lector = csv.DictReader(io.StringIO(texto))
+                    headers = [h.strip() for h in (lector.fieldnames or []) if h]
+                    for r in lector:
+                        filas.append({(k.strip() if k else ''): (v.strip() if isinstance(v, str) else v) for k, v in r.items()})
+                elif nombre_archivo.endswith('.xlsx'):
+                    wb = openpyxl.load_workbook(archivo, data_only=True)
+                    ws = wb.active
+                    rows_iter = ws.iter_rows(values_only=True)
+                    primera = next(rows_iter, None)
+                    if primera:
+                        headers = [str(h).strip() if h is not None else '' for h in primera]
+                        for row_vals in rows_iter:
+                            if not any(v is not None and str(v).strip() != '' for v in row_vals):
+                                continue
+                            fila_dict = {}
+                            for idx, h in enumerate(headers):
+                                if h and idx < len(row_vals):
+                                    val = row_vals[idx]
+                                    fila_dict[h] = val.strip() if isinstance(val, str) else val
+                            filas.append(fila_dict)
+                else:
+                    messages.error(request, "Formato no soportado. Sube un archivo .xlsx o .csv.")
+                    return redirect('admin:importar_ordenes_suministro')
+            except Exception as e:
+                messages.error(request, f"Error al leer el archivo: {e}")
+                return redirect('admin:importar_ordenes_suministro')
+
+            # 2. Detectar automáticamente el tipo de archivo (IMSS Ordinario vs IMSS Bienestar)
+            headers_lower = {h.lower(): h for h in headers}
+            if 'numero_orden_suministro' in headers_lower and 'clave_medicamento' in headers_lower:
+                origen = 'IMSS_BIENESTAR'
+            elif 'orden' in headers_lower and 'cvearticulo' in headers_lower:
+                origen = 'IMSS_ORDINARIO'
+            # --- AQUÍ SE AGREGARÁ BIRMEX EN CUANTO DEFINAN SU FORMATO ---
+            else:
+                messages.error(request, f"No se reconoció el formato del archivo. Columnas detectadas: {', '.join(headers[:8])}")
+                return redirect('admin:importar_ordenes_suministro')
+
+            def _get(fila, *posibles):
+                for p in posibles:
+                    k_real = headers_lower.get(p.lower())
+                    if k_real and k_real in fila:
+                        return fila[k_real]
+                return None
+
+            ordenes_creadas = 0
+            ordenes_actualizadas = 0
+
+            for fila in filas:
+                if origen == 'IMSS_BIENESTAR':
+                    num_orden = str(_get(fila, 'numero_orden_suministro') or '').strip()
+                    num_contrato = str(_get(fila, 'numero_contrato') or '').strip()
+                    cant_sol = _num_int(_get(fila, 'cantidad_solicitada'))
+                    precio = _num_dec(_get(fila, 'precio_unitario'))
+                    clave_norm = _normalizar_clave(_get(fila, 'clave_medicamento'))
+                    f_aut = _parse_fecha(_get(fila, 'fecha_autorizacion')) or timezone.now().date()
+                    f_lim = _parse_fecha(_get(fila, 'fecha_limite_entrega')) or f_aut
+                    entidad = str(_get(fila, 'entidad_destino') or '').strip()
+                    clues = str(_get(fila, 'clues_destino') or '').strip()
+                    almacen_ent = str(_get(fila, 'almacen_entrega') or '').strip()
+                    nombre_uni = str(_get(fila, 'nombre_unidad') or '').strip()
+                    razon_soc = str(_get(fila, 'razon_social') or '').strip()
+                    est_raw = str(_get(fila, 'descripcion_estatus_orden_suministro', 'estatus') or '').strip().upper()
+                else:  # IMSS_ORDINARIO
+                    num_orden = str(_get(fila, 'orden') or '').strip()
+                    num_contrato = str(_get(fila, 'contrato') or '').strip()
+                    cant_sol = _num_int(_get(fila, 'cantidadSolicitada'))
+                    precio = _num_dec(_get(fila, 'precio'))
+                    clave_norm = _normalizar_clave(_get(fila, 'cveArticulo'))
+                    f_aut = _parse_fecha(_get(fila, 'fechaExpedicion')) or timezone.now().date()
+                    f_lim = _parse_fecha(_get(fila, 'fechaEntrega')) or f_aut
+                    entidad = str(_get(fila, 'descripciónEntrega', 'descripcionEntrega') or '').strip()
+                    clues = ''
+                    almacen_ent = ''
+                    nombre_uni = entidad
+                    razon_soc = ''
+                    est_raw = str(_get(fila, 'estatus') or '').strip().upper()
+
+                if not num_orden:
+                    continue
+
+                if 'CANCEL' in est_raw:
+                    estatus_nuevo = 'CANCELADA'
+                elif 'ATENDID' in est_raw or 'ENTREGAD' in est_raw:
+                    estatus_nuevo = 'ENTREGADA'
+                else:
+                    estatus_nuevo = 'PENDIENTE'
+
+                orden_obj = OrdenSuministro.objects.filter(
+                    numero_orden_suministro=num_orden,
+                    tipo_documento='SUMINISTRO'
+                ).first()
+
+                if orden_obj:
+                    orden_obj.dependencia = origen
+                    orden_obj.numero_contrato = num_contrato or orden_obj.numero_contrato
+                    orden_obj.entidad_destino = entidad or orden_obj.entidad_destino
+                    orden_obj.clues_destino = clues or orden_obj.clues_destino
+                    orden_obj.almacen_entrega = almacen_ent or orden_obj.almacen_entrega
+                    orden_obj.nombre_unidad = nombre_uni or orden_obj.nombre_unidad
+                    if razon_soc:
+                        orden_obj.razon_social = razon_soc
+                    orden_obj.fecha_recepcion = f_aut
+                    orden_obj.fecha_limite = f_lim
+                    # No sobrescribir ENTREGADA/PARCIAL a PENDIENTE si ya tiene avances
+                    if estatus_nuevo in ('CANCELADA', 'ENTREGADA'):
+                        orden_obj.estatus = estatus_nuevo
+                    orden_obj.save()
+                    ordenes_actualizadas += 1
+                else:
+                    orden_obj = OrdenSuministro.objects.create(
+                        tipo_documento='SUMINISTRO',
+                        dependencia=origen,
+                        numero_orden_suministro=num_orden,
+                        numero_contrato=num_contrato,
+                        razon_social=razon_soc or None,
+                        entidad_destino=entidad or None,
+                        clues_destino=clues or None,
+                        almacen_entrega=almacen_ent or None,
+                        nombre_unidad=nombre_uni or None,
+                        fecha_recepcion=f_aut,
+                        fecha_limite=f_lim,
+                        estatus=estatus_nuevo,
+                    )
+                    ordenes_creadas += 1
+
+                # Vincular medicamento y clave_contrato sin duplicar partidas
+                med_obj = CatalogoMedicamento.objects.filter(clave_sector__iexact=clave_norm).first() if clave_norm else None
+                clave_contrato_obj = None
+                if num_contrato and med_obj:
+                    clave_contrato_obj = ClaveContrato.objects.filter(
+                        contrato__numero_contrato__iexact=num_contrato,
+                        medicamento=med_obj
+                    ).first()
+
+                partida = PartidaOrden.objects.filter(orden=orden_obj, clave_historica=clave_norm).first()
+                if not partida and med_obj:
+                    partida = PartidaOrden.objects.filter(orden=orden_obj, medicamento=med_obj).first()
+
+                if partida:
+                    partida.clave_contrato = clave_contrato_obj or partida.clave_contrato
+                    partida.medicamento = med_obj or partida.medicamento
+                    partida.cantidad_solicitada = cant_sol
+                    partida.precio_unitario = precio
+                    partida.clave_historica = clave_norm
+                    partida.save()
+                else:
+                    PartidaOrden.objects.create(
+                        orden=orden_obj,
+                        clave_contrato=clave_contrato_obj,
+                        medicamento=med_obj,
+                        cantidad_solicitada=cant_sol,
+                        precio_unitario=precio,
+                        clave_historica=clave_norm,
+                    )
+
+            etiqueta = "IMSS Bienestar" if origen == 'IMSS_BIENESTAR' else "IMSS Ordinario"
+            messages.success(
+                request,
+                f"✅ Archivo de {etiqueta} procesado sin duplicados: "
+                f"{ordenes_creadas} órdenes nuevas y {ordenes_actualizadas} actualizadas."
+            )
+            return redirect('admin:licitaciones_ordensuministro_changelist')
+
+        html = f"""
+        <div style="max-width:540px; margin:40px auto; padding:28px; background:#fff; border-radius:12px; box-shadow:0 4px 20px rgba(0,0,0,0.08); font-family:sans-serif;">
+            <h2 style="margin-top:0; color:#1e293b;">📥 Importar Órdenes de Suministro</h2>
+            <p style="color:#475569; font-size:14px;">
+                Sube el archivo de <b>IMSS Ordinario (.xlsx)</b> o <b>IMSS Bienestar (.csv)</b>.
+                El sistema detectará el formato automáticamente, normalizará las claves y actualizará sin duplicar órdenes.
+            </p>
+            <form method="post" enctype="multipart/form-data">
+                <input type="hidden" name="csrfmiddlewaretoken" value="{request.META.get('CSRF_COOKIE', '')}">
+                <input type="file" name="archivo_ordenes" accept=".xlsx,.csv" required style="margin:15px 0; display:block;">
+                <button type="submit" style="background:#0071e3; color:#fff; border:none; padding:10px 20px; border-radius:8px; font-weight:bold; cursor:pointer;">Subir y Procesar Órdenes</button>
+                <a href="/admin/licitaciones/ordensuministro/" style="margin-left:12px; color:#64748b; text-decoration:none;">Cancelar</a>
+            </form>
+        </div>
+        """
+        return HttpResponse(html)
 
 # ==========================================
 # REGISTRO DEL NUEVO MÓDULO DE INVENTARIO
