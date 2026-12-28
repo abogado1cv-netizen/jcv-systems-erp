@@ -1,5 +1,5 @@
 from django.contrib import admin
-from django.urls import path
+from django.urls import path, include
 from django.views.generic import RedirectView 
 from django.conf import settings
 from django.conf.urls.static import static
@@ -8,6 +8,20 @@ from licitaciones.views import probar_whatsapp, panel_equipo
 from licitaciones import views
 from licitaciones.views import registrar_ubicacion_view
 from licitaciones.views import registrar_ubicacion_view, monitor_ubicaciones_view
+from rest_framework.routers import DefaultRouter
+from licitaciones.api_views import (
+    ping_view, LicitacionViewSet, ContratoViewSet,
+    OrdenSuministroViewSet, OrdenCompraViewSet,
+    CatalogoMedicamentoViewSet, EmpresaViewSet
+)
+
+api_router = DefaultRouter()
+api_router.register(r'licitaciones', LicitacionViewSet, basename='api-licitaciones')
+api_router.register(r'contratos', ContratoViewSet, basename='api-contratos')
+api_router.register(r'ordenes-suministro', OrdenSuministroViewSet, basename='api-ordenes-suministro')
+api_router.register(r'ordenes-compra', OrdenCompraViewSet, basename='api-ordenes-compra')
+api_router.register(r'catalogo-medicamentos', CatalogoMedicamentoViewSet, basename='api-catalogo-medicamentos')
+api_router.register(r'empresas', EmpresaViewSet, basename='api-empresas')
 
 # ==============================================================
 # 🚀 EL GOLPE DEFINITIVO A JAZZMIN (Monkey Patching)
@@ -41,6 +55,8 @@ urlpatterns = [
     path('ubicacion/registrar/', registrar_ubicacion_view, name='registrar_ubicacion'),
     path('ubicacion/monitor/', monitor_ubicaciones_view, name='monitor_ubicaciones'),
     path('dashboard/documentos/', views.dashboard_documentos, name='dashboard_documentos'),
+    path('api/v1/ping/', ping_view, name='api-ping'),
+    path('api/v1/', include(api_router.urls)),
 ]
 
 # ==============================================================

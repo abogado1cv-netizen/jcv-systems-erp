@@ -93,6 +93,8 @@ class Licitacion(models.Model):
     otra_dependencia = models.CharField(max_length=255,blank=True,null=True,verbose_name="Otra Dependencia (Manual)",help_text="Escribe aquí el nombre si la dependencia no aparece en la lista de arriba.")
     estatus = models.ForeignKey(EstatusProcedimiento, on_delete=models.SET_NULL, null=True)
     url_carpeta_drive = models.URLField(max_length=500, blank=True, null=True, verbose_name="URL Carpeta Drive")
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
 
     class Meta:
         verbose_name = "Licitación"
@@ -144,6 +146,8 @@ class CatalogoMedicamento(models.Model):
     codigo_barras = models.CharField(max_length=50)
     fecha_expedicion = models.DateField(null=True, blank=True)
     fecha_vigencia = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
 
     class Meta:
         verbose_name = "Clave"
@@ -195,6 +199,8 @@ class PartidaRequerimiento(models.Model):
     ]
     resultado = models.CharField(max_length=30, choices=RESULTADOS_OPCIONES, default='Pendiente', verbose_name="Resultado")
     motivo_perdida = models.CharField(max_length=255, blank=True, null=True, verbose_name="Motivo Técnico", help_text="Escribe por qué se perdió (solo si fue pérdida técnica).")
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
     
     @property
     def valor_minimo_costo(self): return (self.costo * self.cantidad_minima) if self.costo and self.cantidad_minima else 0
@@ -280,6 +286,8 @@ class Empresa(models.Model):
     password_aplicacion = models.CharField(max_length=100, blank=True, null=True, verbose_name="Contraseña de Aplicación (16 letras)")
     url_logo = models.URLField(max_length=500, null=True, blank=True, verbose_name="URL del Logo (Público)", help_text="Pega aquí el link directo a la imagen del logo (debe terminar en .png o .jpg). Ej: https://tudominio.com/logo_sago.png")
     correos_notificacion = models.TextField(blank=True, null=True, help_text="Escribe aquí los correos de los empleados para ESTA empresa, separados por coma.")
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
     
     class Meta:
         verbose_name = "Empresa"
@@ -322,6 +330,8 @@ class Contrato(models.Model):
     porcentaje_penalizacion_diaria = models.DecimalField("Penalización Diaria (%)", max_digits=5, decimal_places=2, default=2.5, help_text="Ej. 2.5% por día de atraso")
     tope_penalizacion = models.DecimalField("Tope de Penalización (%)", max_digits=5, decimal_places=2, default=10.0, help_text="Límite de la penalización (Ej. 10%)")
     monto_fianza = models.DecimalField("Monto de Fianza (10%)", max_digits=15, decimal_places=2, blank=True, null=True, help_text="Se calcula en automático (10% del monto total).")
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
 
     def save(self, *args, **kwargs):
         if hasattr(self, 'monto_total') and self.monto_total: 
@@ -394,6 +404,8 @@ class FianzaContrato(models.Model):
     numero_fianza = models.CharField(max_length=100, verbose_name="No. de Póliza / Fianza")
     afianzadora = models.CharField(max_length=150, blank=True, null=True, verbose_name="Aseguradora / Afianzadora", help_text="Ej. Sofimex, Aserta, etc.")
     monto = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True, verbose_name="Monto Asegurado")
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
 
     class Meta:
         verbose_name = "Fianza / Garantía"
@@ -420,6 +432,8 @@ class ClaveContrato(models.Model):
     entregado_2025 = models.IntegerField(default=0, verbose_name="Entregado 2025")
     ejercido_2026 = models.IntegerField(default=0, verbose_name="Ejercido 2026")
     entregado_2026 = models.IntegerField(default=0, verbose_name="Entregado 2026")
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
     
     class Meta:
         verbose_name = "Clave Asignada"
@@ -501,6 +515,8 @@ class OrdenSuministro(models.Model):
     ]
     estatus = models.CharField(max_length=20, choices=ESTATUS_ORDEN, default='PENDIENTE', verbose_name="Estatus Logístico")
     motivo_incidencia = models.TextField(blank=True, null=True, verbose_name="Motivo (Rechazo / No Atención)")
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
 
     class Meta:
         verbose_name = "Orden de Suministro"
@@ -546,6 +562,8 @@ class PartidaOrden(models.Model):
     precio_unitario = models.DecimalField(max_digits=12, decimal_places=2, default=0.00, verbose_name="Precio Unitario")
     
     clave_historica = models.CharField(max_length=50, blank=True, null=True, verbose_name="Clave Histórica")
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
     
     @property
     def importe(self):
@@ -832,6 +850,8 @@ class OrdenCompra(models.Model):
     estatus = models.CharField(max_length=20, choices=ESTATUS_COMPRA, default='BORRADOR')
     destino = models.CharField("Destino de Entrega", max_length=255, default="ALMACÉN GENERAL", help_text="Dirección o unidad donde se recibirá el producto")
     observaciones = models.TextField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
 
     class Meta:
         verbose_name = "Orden de Compra"
@@ -886,6 +906,8 @@ class PartidaCompra(models.Model):
     piezas_rechazadas = models.PositiveIntegerField("Pzas Rechazadas (Calidad)", default=0, help_text="Piezas devueltas por defecto del proveedor.")
     
     cantidad_recibida = models.PositiveIntegerField("Pzas Recibidas", default=0, help_text="Se llena al llegar al almacén")
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
 
     class Meta:
         verbose_name = "Partida"
@@ -1167,7 +1189,7 @@ class PedidoDirecto(OrdenSuministro):
             
         super().save(*args, **kwargs)
 
-        # ==========================================
+# ==========================================
 # 🛑 MÓDULO DE CUARENTENA, MERMAS Y DEVOLUCIONES
 # ==========================================
 class IncidenciaInventario(models.Model):
@@ -1316,7 +1338,7 @@ class PerfilEquipo(models.Model):
             self.user.is_staff = True 
             self.user.save()
 
-            # ==========================================
+# ==========================================
 # 📊 MÓDULO DE INTELIGENCIA: HISTORIAL DE PRECIOS
 # ==========================================
 class HistorialPrecio(models.Model):
@@ -1346,7 +1368,7 @@ class HistorialPrecio(models.Model):
     def __str__(self):
         return f"{self.clave} - ${self.precio}"
 
-    from django.contrib.auth.models import Permission
+from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 
 MODULOS_PRINCIPALES = [
@@ -1546,7 +1568,7 @@ class DocumentoBaseCotizacion(models.Model):
         return self.descripcion or self.archivo.name
 
 import boto3
-from django.db.models.signals import post_save
+from django.db.models.signals import post_save, post_delete
 from django.dispatch import receiver
 
 CARPETAS_CONTRATO = [
@@ -1644,3 +1666,27 @@ def crear_carpetas_licitacion_s3(sender, instance, **kwargs):
             s3.put_object(Bucket=bucket, Key=key, Body=b'')
     except Exception:
         pass
+
+# ==========================================
+# 🔄 BURBUJEO DE updated_at PARA API PHARMORA
+# ==========================================
+def _tocar_padre(modelo_padre, padre_id):
+    if padre_id:
+        modelo_padre.objects.filter(pk=padre_id).update(updated_at=timezone.now())
+
+@receiver([post_save, post_delete], sender=PartidaRequerimiento)
+def _burbujear_licitacion(sender, instance, **kwargs):
+    _tocar_padre(Licitacion, instance.licitacion_id)
+
+@receiver([post_save, post_delete], sender=ClaveContrato)
+@receiver([post_save, post_delete], sender=FianzaContrato)
+def _burbujear_contrato(sender, instance, **kwargs):
+    _tocar_padre(Contrato, instance.contrato_id)
+
+@receiver([post_save, post_delete], sender=PartidaOrden)
+def _burbujear_orden_suministro(sender, instance, **kwargs):
+    _tocar_padre(OrdenSuministro, instance.orden_id)
+
+@receiver([post_save, post_delete], sender=PartidaCompra)
+def _burbujear_orden_compra(sender, instance, **kwargs):
+    _tocar_padre(OrdenCompra, instance.orden_id)
