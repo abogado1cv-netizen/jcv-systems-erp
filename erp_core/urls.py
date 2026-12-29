@@ -56,6 +56,7 @@ urlpatterns = [
     path('ubicacion/monitor/', monitor_ubicaciones_view, name='monitor_ubicaciones'),
     path('dashboard/documentos/', views.dashboard_documentos, name='dashboard_documentos'),
     path('api/v1/ping/', ping_view, name='api-ping'),
+    path('api/v1/ping', ping_view, name='api-ping-noslash'),
     path('api/v1/', include(api_router.urls)),
 ]
 

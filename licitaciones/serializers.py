@@ -1,3 +1,4 @@
+from datetime import timezone as dt_timezone
 from rest_framework import serializers
 from .models import (
     Empresa, CatalogoMedicamento, Licitacion, PartidaRequerimiento,
@@ -6,8 +7,19 @@ from .models import (
 )
 
 
+class UTCDateTimeField(serializers.DateTimeField):
+    """Serializa fechas/horas siempre en UTC (ISO 8601 con Z) sin cambiar TIME_ZONE del Admin."""
+    def to_representation(self, value):
+        if value is None:
+            return None
+        if value.tzinfo is not None:
+            value = value.astimezone(dt_timezone.utc)
+        return value.strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
 class EmpresaSerializer(serializers.ModelSerializer):
     activo = serializers.SerializerMethodField()
+    updated_at = UTCDateTimeField(read_only=True)
 
     class Meta:
         model = Empresa
@@ -20,10 +32,11 @@ class EmpresaSerializer(serializers.ModelSerializer):
 class CatalogoMedicamentoSerializer(serializers.ModelSerializer):
     clave = serializers.CharField(source='clave_sector', read_only=True)
     registro_sanitario = serializers.CharField(source='num_registro_sanitario', read_only=True)
+    updated_at = UTCDateTimeField(read_only=True)
 
     class Meta:
         model = CatalogoMedicamento
-        fields = ['id', 'clave', 'descripcion', 'denominacion_generica', 'registro_sanitario', 'updated_at']
+        fields = ['id', 'clave', 'descripcion', 'presentacion', 'denominacion_generica', 'registro_sanitario', 'updated_at']
 
 
 class PartidaRequerimientoSerializer(serializers.ModelSerializer):
@@ -44,6 +57,12 @@ class PartidaRequerimientoSerializer(serializers.ModelSerializer):
 class LicitacionSerializer(serializers.ModelSerializer):
     empresa_nombre = serializers.CharField(source='empresa.nombre', read_only=True, default=None)
     estatus = serializers.CharField(source='estatus.estado', read_only=True, default=None)
+    fecha_publicacion = UTCDateTimeField(read_only=True)
+    fecha_apertura = UTCDateTimeField(read_only=True)
+    fecha_junta = UTCDateTimeField(read_only=True)
+    fecha_fallo = UTCDateTimeField(read_only=True)
+    created_at = UTCDateTimeField(read_only=True)
+    updated_at = UTCDateTimeField(read_only=True)
     partidas = PartidaRequerimientoSerializer(many=True, read_only=True)
 
     class Meta:
@@ -79,11 +98,13 @@ class FianzaContratoSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = FianzaContrato
-        fields = ['id', 'tipo', 'numero', 'afianzadora', 'monto']
+        fields = ['id', 'tipo', 'numero', 'afianzadora', 'monto', 'vigencia']
 
 
 class ContratoSerializer(serializers.ModelSerializer):
     empresa_nombre = serializers.CharField(source='empresa.nombre', read_only=True, default=None)
+    created_at = UTCDateTimeField(read_only=True)
+    updated_at = UTCDateTimeField(read_only=True)
     claves = ClaveContratoSerializer(many=True, read_only=True)
     fianzas = FianzaContratoSerializer(many=True, read_only=True)
 
@@ -122,17 +143,46 @@ class PartidaOrdenSerializer(serializers.ModelSerializer):
 
 
 class OrdenSuministroSerializer(serializers.ModelSerializer):
+    empresa = serializers.SerializerMethodField()
+    empresa_nombre = serializers.SerializerMethodField()
+    created_at = UTCDateTimeField(read_only=True)
+    updated_at = UTCDateTimeField(read_only=True)
     partidas = PartidaOrdenSerializer(many=True, read_only=True)
 
     class Meta:
         model = OrdenSuministro
         fields = [
             'id', 'tipo_documento', 'numero_orden_suministro', 'numero_contrato',
+            'empresa', 'empresa_nombre',
             'fecha_recepcion', 'fecha_limite', 'razon_social', 'dependencia',
             'entidad_destino', 'clues_destino', 'almacen_entrega', 'nombre_unidad',
             'estatus', 'fecha_entrega_real', 'motivo_incidencia', 'partidas',
             'created_at', 'updated_at'
         ]
+
+    def _resolver_empresa(self, obj):
+        # 1. Por contrato vinculado
+        if obj.numero_contrato:
+            contrato = Contrato.objects.select_related('empresa').filter(
+                numero_contrato__iexact=obj.numero_contrato.strip()
+            ).first()
+            if contrato and contrato.empresa:
+                return contrato.empresa
+        # 2. Por coincidencia de razón social
+        if obj.razon_social:
+            emp = Empresa.objects.filter(nombre__iexact=obj.razon_social.strip()).first()
+            if emp:
+                return emp
+        # 3. Empresa principal de la instancia
+        return Empresa.objects.first()
+
+    def get_empresa(self, obj):
+        emp = self._resolver_empresa(obj)
+        return emp.id if emp else None
+
+    def get_empresa_nombre(self, obj):
+        emp = self._resolver_empresa(obj)
+        return emp.nombre if emp else obj.razon_social
 
 
 class PartidaCompraSerializer(serializers.ModelSerializer):
@@ -147,6 +197,8 @@ class OrdenCompraSerializer(serializers.ModelSerializer):
     empresa = serializers.IntegerField(source='empresa_compradora_id', read_only=True)
     empresa_nombre = serializers.CharField(source='empresa_compradora.nombre', read_only=True, default=None)
     proveedor_nombre = serializers.CharField(source='proveedor.nombre', read_only=True, default=None)
+    created_at = UTCDateTimeField(read_only=True)
+    updated_at = UTCDateTimeField(read_only=True)
     partidas = PartidaCompraSerializer(source='partidas_compra', many=True, read_only=True)
 
     class Meta:

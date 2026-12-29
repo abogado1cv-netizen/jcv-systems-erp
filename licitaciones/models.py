@@ -135,6 +135,7 @@ class Licitacion(models.Model):
 class CatalogoMedicamento(models.Model):
     clave_sector = models.CharField(max_length=50)
     descripcion = models.TextField()
+    presentacion = models.CharField(max_length=255, blank=True, null=True, verbose_name="Presentación")
     denominacion_generica = models.CharField(max_length=150)
     denominacion_distintiva = models.CharField(max_length=150)
     fabricante = models.CharField(max_length=150)
@@ -404,6 +405,7 @@ class FianzaContrato(models.Model):
     numero_fianza = models.CharField(max_length=100, verbose_name="No. de Póliza / Fianza")
     afianzadora = models.CharField(max_length=150, blank=True, null=True, verbose_name="Aseguradora / Afianzadora", help_text="Ej. Sofimex, Aserta, etc.")
     monto = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True, verbose_name="Monto Asegurado")
+    vigencia = models.DateField(blank=True, null=True, verbose_name="Vigencia de la Fianza")
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
 
